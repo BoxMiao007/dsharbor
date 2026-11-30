@@ -56,23 +56,55 @@ pub fn parse(json: &str) -> Result<RegistryInfo, String> {
     let parsed: Value =
         serde_json::from_str(raw).map_err(|err| format!("输出不是合法 JSON：{err}"))?;
     match &parsed {
-        Value::Object(object) => {
-            let versions = match object.get("versions") {
-                Some(value) => versions_from(value)?,
-                None => return Err("输出里没有版本列表".into()),
-            };
-            let dist_tags = match object.get("dist-tags") {
-                Some(value) => dist_tags_from(value)?,
-                // 标签缺失不算致命：全量版本照样能列，界面显示 `—` 即可。
-                None => DistTags::default(),
-            };
-            Ok(build(dist_tags, versions))
-        }
+        Value::Object(object) => parse_object(object),
+        // npm 12 起，`npm view <包> <字段> <字段> --json` 把结果统一包进数组
+        // （为支持一次查多个包，单包也返回 `[ { … } ]`，字段仍是 dist-tags/versions）。
+        // 取第一个元素按对象解析；老形状里数组直接就是版本号（或单版本字符串），
+        // 元素不是对象时仍走原来的裸版本列表兜底。
+        Value::Array(items) => match items.first() {
+            Some(Value::Object(object)) => parse_object(object),
+            _ => Ok(build(DistTags::default(), versions_from(&parsed)?)),
+        },
         // 兜底：万一以后只查 versions，也不能整次失败。
-        Value::Array(_) | Value::String(_) => {
-            Ok(build(DistTags::default(), versions_from(&parsed)?))
-        }
+        Value::String(_) => Ok(build(DistTags::default(), versions_from(&parsed)?)),
         _ => Err("输出既不是对象也不是版本列表".into()),
+    }
+}
+
+/// 从一个对象形态的输出里取版本列表与 dist-tag。
+///
+/// npm 12 的数组形态与老的单对象形态共用这一段：数组的第一个元素就是它。
+fn parse_object(object: &serde_json::Map<String, Value>) -> Result<RegistryInfo, String> {
+    // 查不到包 / 拉不下包时 npm 会把错误打成一个 `{"error":{code,summary,detail}}`
+    // 对象（退出码非零）；`run_view` 只在 stdout 为空时才看 stderr，所以这类错误
+    // 会走到这里。把 npm 给的原因原样报出来，别再说「输出里没有版本列表」。
+    if object.get("versions").is_none() {
+        if let Some(error) = object.get("error") {
+            return Err(npm_error_text(error));
+        }
+    }
+    let versions = match object.get("versions") {
+        Some(value) => versions_from(value)?,
+        None => return Err("输出里没有版本列表".into()),
+    };
+    let dist_tags = match object.get("dist-tags") {
+        Some(value) => dist_tags_from(value)?,
+        // 标签缺失不算致命：全量版本照样能列，界面显示 `—` 即可。
+        None => DistTags::default(),
+    };
+    Ok(build(dist_tags, versions))
+}
+
+/// 把 npm 的错误对象折成一句可展示的原因（优先 code + summary / detail）。
+fn npm_error_text(error: &Value) -> String {
+    let summary = error
+        .get("summary")
+        .and_then(Value::as_str)
+        .or_else(|| error.get("detail").and_then(Value::as_str))
+        .unwrap_or("npm view 执行失败");
+    match error.get("code").and_then(Value::as_str) {
+        Some(code) => format!("{code}：{summary}"),
+        None => summary.to_string(),
     }
 }
 
@@ -369,6 +401,59 @@ mod tests {
         let info = parse(r#"{"versions":["0.2.0-rc.2"]}"#).unwrap();
         assert_eq!(info.dist_tags, DistTags::default());
         assert_eq!(info.versions, vec!["0.2.0-rc.2"]);
+    }
+
+    /// 本机 npm 12.2.3 实测：`npm view <包> dist-tags versions --json` 返回的是
+    /// 「一个对象的数组」，不再是单个对象。老解析只认对象，会把里面那个对象当成
+    /// 非版本号条目过滤光，导致所有插件都查不到目标版本（2026-11-30 排查到的根因）。
+    #[test]
+    fn parses_npm12_array_wrapped_output() {
+        let info = parse(
+            r#"[
+                {
+                    "dist-tags": {"latest": "0.88.0"},
+                    "versions": ["0.87.0", "0.88.0", "0.88.1-rc.1"]
+                }
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(info.dist_tags.latest.as_deref(), Some("0.88.0"));
+        assert_eq!(
+            info.versions,
+            vec!["0.88.1-rc.1", "0.88.0", "0.87.0"],
+            "数组形态也要按对象解析并排好序"
+        );
+    }
+
+    #[test]
+    fn array_of_objects_uses_the_first_entry() {
+        // 一次查多个包时数组会有多段；版本查询只查一个包，取第一段即可。
+        let info = parse(
+            r#"[
+                {"dist-tags":{"latest":"1.0.0"},"versions":["1.0.0"]},
+                {"dist-tags":{"latest":"2.0.0"},"versions":["2.0.0"]}
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(info.versions, vec!["1.0.0"]);
+        assert_eq!(info.dist_tags.latest.as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn npm_error_object_is_surfaced_instead_of_missing_versions() {
+        // 查不到包时 npm 把错误打成对象（退出码非零、stdout 非空）：
+        // 要报 npm 给的原因，不能一律说「输出里没有版本列表」。
+        let err = parse(
+            r#"{"error":{"code":"E404","summary":"Not Found - GET https://registry.npmjs.org/x - Not found","detail":"..."}}"#,
+        )
+        .expect_err("错误对象不该解析成版本清单");
+        assert!(err.contains("E404"), "{err}");
+        assert!(err.contains("Not Found"), "{err}");
+
+        // 数组包一层的错误对象（若 npm 统一成数组）也要认得。
+        let err = parse(r#"[{"error":{"code":"EALLOWGIT","summary":"Fetching packages of type \"git\" have been disabled"}}]"#)
+            .expect_err("数组里的错误对象同样要报出来");
+        assert!(err.contains("EALLOWGIT"), "{err}");
     }
 
     #[test]
