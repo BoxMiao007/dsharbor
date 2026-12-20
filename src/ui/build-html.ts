@@ -156,6 +156,17 @@ export function buildHtml(info: AppInfo): string {
     <p id="wsl-error" class="error hidden"></p>
   `;
 
+  // 启动后行为：默认关，沿用不自动弹浏览器的旧行为。
+  const launchBehaviorFields = `
+    ${colHead("启动后行为")}
+    <div class="switch-row">
+      <span class="switch-label" id="auto-open-browser-toggle-label">启动成功后自动打开浏览器</span>
+      <button class="switch" type="button" role="switch" id="auto-open-browser-toggle" aria-checked="false" aria-labelledby="auto-open-browser-toggle-label"><span class="switch-knob"></span></button>
+    </div>
+    <p class="hint">DSH 运行成功、登录链接就绪后，自动用系统默认浏览器打开；默认关闭。</p>
+    <p id="auto-open-browser-error" class="error hidden"></p>
+  `;
+
   // 两条托盘设置（单击打开 / 释放界面内存）在「托盘设置」块里，说明直接写在控件下方。
   const trayFields = `
     ${colHead("托盘设置")}
@@ -470,10 +481,10 @@ export function buildHtml(info: AppInfo): string {
     panelSection("log", mainCard([logBody], "main-card-log")),
     panelSection(
       "settings",
-      // 左列上下三张小卡（WSL / 托盘设置 / 动效）、右列一张长卡（网络与代理，含测试连接）。
+      // 左列上下四张小卡（WSL / 启动后行为 / 托盘设置 / 动效）、右列一张长卡（网络与代理，含测试连接）。
       // 两列等宽：网络那边的说明长得多，宽窄不一控件就左右对不齐；等宽后两列的标题、
       // 下拉框、说明都从同一条竖线起。左列卡间距与外层卡片间距同一取值（--gap-card）。
-      mainCard([cardRow("1-1", cellColumn(wslFields, trayFields, motionFields), cell(networkFieldsBody))]),
+      mainCard([cardRow("1-1", cellColumn(wslFields, launchBehaviorFields, trayFields, motionFields), cell(networkFieldsBody))]),
     ),
     panelSection("about", mainCard([cell(aboutBody)])),
   ].join("\n");

@@ -72,6 +72,7 @@ function shellPrefs(overrides = {}) {
     proxyAddress: "",
     cliIntegration: false,
     wslEnabled: true,
+    autoOpenBrowser: false,
     ...overrides,
   };
 }
@@ -306,6 +307,25 @@ test("关掉 WSL 会作废在途探测：重新打开先回到「读取中」而
       `在途结果应被丢弃：重新打开该回到读取中，实际 ${JSON.stringify(justAfter)}`,
     );
     await waitRuntimeOption(page, "WSL - Ubuntu");
+  } finally {
+    await page.close();
+  }
+});
+
+test("设置里的自动打开浏览器开关：默认关，点击后存盘为 true", { skip: skipReason }, async () => {
+  const page = await openPage(browser, { savedShell: shellPrefs() });
+  try {
+    await openSettings(page);
+    const checked = () =>
+      page.evaluate(() => document.querySelector("#auto-open-browser-toggle")?.getAttribute("aria-checked"));
+    assert.equal(await checked(), "false", "自动打开浏览器开关默认关");
+    await page.click("#auto-open-browser-toggle");
+    await page.waitForFunction(
+      () => document.querySelector("#auto-open-browser-toggle")?.getAttribute("aria-checked") === "true",
+      { timeout: 3000 },
+    );
+    const saved = await page.evaluate(() => window.__MOCK_STATE__.lastSavedShell || null);
+    assert.equal(saved?.autoOpenBrowser, true, "打开后配置应记成 true");
   } finally {
     await page.close();
   }

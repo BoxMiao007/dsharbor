@@ -6,7 +6,8 @@
 //!
 //! 外壳（src-tauri/src/settings.rs）用 `#[serde(flatten)]` 把它平铺进 ShellConfig，
 //! 界面（src/main.ts 的 ShellPrefs）的键名与这里的 JSON 键名一一对应：
-//! `profile`、`downloadSource`、`proxyMode`、`proxyAddress`、`cliIntegration`、`wslEnabled`。
+//! `profile`、`downloadSource`、`proxyMode`、`proxyAddress`、`cliIntegration`、`wslEnabled`、
+//! `autoOpenBrowser`。
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -126,6 +127,9 @@ pub struct ShellPrefs {
     /// WSL 开关（「设置」卡的开关）：关掉后「运行环境」只留 Windows 宿主，启动时也不再
     /// 探测 WSL 发行版。默认开——旧配置没有这个键时沿用此前的行为。
     pub wsl_enabled: bool,
+    /// 启动成功后自动打开浏览器（「设置」卡的开关）：DSH 取到登录链接后自动交给
+    /// 系统默认浏览器。默认关——旧配置没有这个键时沿用此前不自动弹浏览器的行为。
+    pub auto_open_browser: bool,
 }
 
 impl Default for ShellPrefs {
@@ -137,6 +141,7 @@ impl Default for ShellPrefs {
             proxy_address: String::new(),
             cli_integration: false,
             wsl_enabled: true,
+            auto_open_browser: false,
         }
     }
 }
@@ -162,6 +167,7 @@ mod tests {
         assert_eq!(prefs.proxy_address, "", "默认没有手动代理地址");
         assert!(!prefs.cli_integration, "命令行集成默认关");
         assert!(prefs.wsl_enabled, "WSL 开关默认开（旧配置沿用此前行为）");
+        assert!(!prefs.auto_open_browser, "自动打开浏览器默认关");
     }
 
     #[test]
@@ -173,6 +179,7 @@ mod tests {
             proxy_address: "http://127.0.0.1:7890".to_string(),
             cli_integration: true,
             wsl_enabled: false,
+            auto_open_browser: true,
         };
         // 键名与字面量是界面与配置文件的共同契约，写死在这里防漂移。
         assert_eq!(
@@ -184,6 +191,7 @@ mod tests {
                 "proxyAddress": "http://127.0.0.1:7890",
                 "cliIntegration": true,
                 "wslEnabled": false,
+                "autoOpenBrowser": true,
             })
         );
     }
@@ -197,6 +205,7 @@ mod tests {
             proxy_address: String::new(),
             cli_integration: true,
             wsl_enabled: false,
+            auto_open_browser: true,
         };
         let text = serde_json::to_string(&prefs).expect("序列化");
         assert_eq!(parse(&text), prefs, "改 → 存 → 读回应完全一致");
@@ -211,6 +220,10 @@ mod tests {
         assert_eq!(partial.download_source, DownloadSource::Inherit);
         assert_eq!(partial.proxy_mode, ProxyMode::System);
         assert!(partial.wsl_enabled, "旧配置没有 wslEnabled 时按开处理");
+        assert!(
+            !partial.auto_open_browser,
+            "旧配置没有 autoOpenBrowser 时默认关"
+        );
     }
 
     #[test]

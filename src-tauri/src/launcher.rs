@@ -347,12 +347,14 @@ impl SessionHandle {
 /// 由 lib.rs 在启动前准备好；没有时传空数组。
 /// `env`：要注入 DSH 进程的额外环境变量（下载源 + 代理），同样由调用方用
 /// `dsharbor_core::net::plan_env` 算好——三条注入路径共用一份计划。
+/// `auto_open_browser`：取到登录链接后是否自动交给系统默认浏览器。
 pub fn spawn(
     config: &LaunchConfig,
     profile: &str,
     launcher_args: &[String],
     env: &[(String, String)],
     bridge_endpoint: Endpoint,
+    auto_open_browser: bool,
 ) -> Result<SessionHandle, String> {
     // 冷缓存且上次没装完时先清掉再拉：那种目录 npx 永远不会自己重装，
     // 每次都在 1 秒内报 ENOENT 退出（见 npxcache::ensure_healthy）。
@@ -400,7 +402,9 @@ pub fn spawn(
     // （LAN 绑定时回环连不进去），端口沿用 detect::resolved_port 的优先级链
     // （界面自定义端口 > profile 写死的端口 > 附加参数 --port > 3080），
     // 与后续探测保持一致；只认附加参数里的 --port 会压过更高优先级的来源。
-    std::thread::spawn(move || acquire_login(shared_for_login, nonce, bridge_endpoint));
+    std::thread::spawn(move || {
+        acquire_login(shared_for_login, nonce, bridge_endpoint, auto_open_browser)
+    });
     Ok(SessionHandle {
         child,
         pid,
@@ -416,7 +420,7 @@ pub fn spawn(
 /// 公告里解析出端口与链接。桥接一旦可用就用它（官方接口、不依赖日志格式）；
 /// 桥接被判定不可用（503 未注入 nonce / 403 端口被旧进程占用）立即降级；
 /// 桥接迟迟没有结果时，公告出现 5 秒宽限后也降级——保证界面最终拿得到链接。
-fn acquire_login(shared: Arc<Shared>, nonce: String, endpoint: Endpoint) {
+fn acquire_login(shared: Arc<Shared>, nonce: String, endpoint: Endpoint, auto_open_browser: bool) {
     const OVERALL_TIMEOUT: Duration = Duration::from_secs(90);
     const BRIDGE_GRACE: Duration = Duration::from_secs(5);
     const POLL: Duration = Duration::from_millis(250);
@@ -450,7 +454,7 @@ fn acquire_login(shared: Arc<Shared>, nonce: String, endpoint: Endpoint) {
             ) {
                 Ok(url) => {
                     shared.push_note("已通过桥接插件取到登录链接");
-                    shared.set_login(url, LoginChannel::Bridge);
+                    finish_login(&shared, url, LoginChannel::Bridge, auto_open_browser);
                     return;
                 }
                 Err(BridgeError::Disabled(reason)) => {
@@ -473,12 +477,30 @@ fn acquire_login(shared: Arc<Shared>, nonce: String, endpoint: Endpoint) {
             let grace_over = grace_deadline.map_or(true, |deadline| Instant::now() >= deadline);
             if bridge_unusable || grace_over {
                 shared.push_note("已从启动日志解析到登录链接（兜底通道）");
-                shared.set_login(announcement.local_url, LoginChannel::Log);
+                finish_login(
+                    &shared,
+                    announcement.local_url,
+                    LoginChannel::Log,
+                    auto_open_browser,
+                );
                 return;
             }
         }
 
         std::thread::sleep(POLL);
+    }
+}
+
+/// 记下登录链接；开了「启动成功后自动打开浏览器」就立即交给系统默认浏览器。
+/// 浏览器打不开只记日志，不影响已经拿到的登录链接。
+fn finish_login(shared: &Shared, url: String, channel: LoginChannel, auto_open_browser: bool) {
+    shared.set_login(url.clone(), channel);
+    if !auto_open_browser {
+        return;
+    }
+    match crate::launch_default_browser(&url) {
+        Ok(()) => shared.push_note("运行成功，已自动在默认浏览器打开登录链接"),
+        Err(err) => shared.push_note(&format!("自动打开浏览器失败：{err}")),
     }
 }
 

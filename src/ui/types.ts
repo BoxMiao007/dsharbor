@@ -85,6 +85,8 @@ export interface ShellPrefs {
   cliIntegration: boolean;
   /** WSL 开关：关掉后「运行环境」只留 Windows 宿主，启动时也不再探测发行版。默认开。 */
   wslEnabled: boolean;
+  /** 启动成功后自动打开浏览器：登录链接就绪后自动交给系统默认浏览器。默认关。 */
+  autoOpenBrowser: boolean;
 }
 
 

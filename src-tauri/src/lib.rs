@@ -257,7 +257,14 @@ fn spawn_session(
             }
             // 代理与下载源注入被拉起的 DSH 进程（与版本查询、插件安装卸载同一份计划）。
             let env = proxy::child_env(&prefs, prefs.download_source);
-            match launcher::spawn(config, profile, launcher_args, &env, endpoint) {
+            match launcher::spawn(
+                config,
+                profile,
+                launcher_args,
+                &env,
+                endpoint,
+                prefs.auto_open_browser,
+            ) {
                 Ok(session) => {
                     *guard = Some(session);
                     bump_session_generation(state);
@@ -1110,7 +1117,7 @@ fn current_login_url(app: &tauri::AppHandle) -> Result<String, String> {
 /// 调系统默认浏览器打开 URL。
 /// 用 `cmd /C start "" "<url>"`：URL 已由 tauri::Url 规范化，`&`、`?` 不会被
 /// cmd 当命令分隔符；CREATE_NO_WINDOW 避免闪黑框。
-fn launch_default_browser(url: &str) -> Result<(), String> {
+pub(crate) fn launch_default_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -2048,7 +2055,14 @@ pub fn run() {
                         let endpoint = detect::effective_endpoint(&config, &profile);
                         let prefs = settings::load(app.handle()).prefs;
                         let env = proxy::child_env(&prefs, prefs.download_source);
-                        match launcher::spawn(&config, &profile, &launcher_args, &env, endpoint) {
+                        match launcher::spawn(
+                            &config,
+                            &profile,
+                            &launcher_args,
+                            &env,
+                            endpoint,
+                            prefs.auto_open_browser,
+                        ) {
                             Ok(session) => {
                                 if let Ok(mut guard) = state.session.lock() {
                                     *guard = Some(session);

@@ -107,6 +107,7 @@ const state = {
     proxyAddress: "",
     cliIntegration: false,
     wslEnabled: true,
+    autoOpenBrowser: false,
   },
   /** 系统代理的假数据：url 改成 null 可预览「跟随系统但系统里没配」。
       bypass 就是系统里那份例外列表（回环地址由后端补，这里不列）。 */

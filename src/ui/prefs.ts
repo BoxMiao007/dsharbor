@@ -10,6 +10,7 @@ export const DEFAULT_PREFS: ShellPrefs = {
   proxyAddress: "",
   cliIntegration: false,
   wslEnabled: true,
+  autoOpenBrowser: false,
 };
 
 /** 后端返回的偏好可能缺字段或带未知枚举值（旧配置、手改坏了）：逐字段兜底，
@@ -27,5 +28,7 @@ export function normalizePrefs(raw: Partial<ShellPrefs> | undefined | null): She
     cliIntegration: prefs.cliIntegration === true,
     // 只有明确写了 false 才算关：缺键（旧配置）按默认「开」处理，与此前行为一致。
     wslEnabled: prefs.wslEnabled !== false,
+    // 缺键（旧配置）默认关，沿用不自动弹浏览器的旧行为。
+    autoOpenBrowser: prefs.autoOpenBrowser === true,
   };
 }

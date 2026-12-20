@@ -330,6 +330,34 @@ async function main(): Promise<void> {
     });
     renderWslToggle();
 
+    // ---- 启动成功后自动打开浏览器（「设置」卡）-------------------------------
+    const autoOpenToggle = $<HTMLButtonElement>("auto-open-browser-toggle");
+    const autoOpenError = $<HTMLParagraphElement>("auto-open-browser-error");
+
+    function renderAutoOpenToggle(): void {
+      autoOpenToggle.setAttribute("aria-checked", prefs.autoOpenBrowser ? "true" : "false");
+    }
+
+    async function applyAutoOpenBrowser(enabled: boolean): Promise<void> {
+      const previous = prefs.autoOpenBrowser;
+      prefs = { ...prefs, autoOpenBrowser: enabled };
+      autoOpenError.classList.add("hidden");
+      renderAutoOpenToggle();
+      const err = await persistConfigQuiet();
+      if (err !== null) {
+        prefs = { ...prefs, autoOpenBrowser: previous };
+        renderAutoOpenToggle();
+        autoOpenError.textContent = `开关没能保存：${err}`;
+        autoOpenError.classList.remove("hidden");
+      }
+    }
+
+    autoOpenToggle.addEventListener("click", () => {
+      const next = autoOpenToggle.getAttribute("aria-checked") !== "true";
+      void applyAutoOpenBrowser(next);
+    });
+    renderAutoOpenToggle();
+
     /** 当前选定的具体版本；null = 首项「自动最新版本」（不写死版本号）。 */
     const currentVersion = (): string | null => selectedVersion;
 
@@ -5068,6 +5096,7 @@ async function main(): Promise<void> {
       }
       syncRuntimePickers();
       renderWslToggle();
+      renderAutoOpenToggle();
       if (launch.mode.kind === "npx") {
         // 版本是唯一真源：候选还没读回来也先记着，loadRegistry 会按它把下拉选回去。
         selectedVersion = launch.mode.version ?? null;

@@ -272,6 +272,7 @@ mod tests {
                 proxy_address: "http://127.0.0.1:7890".into(),
                 cli_integration: true,
                 wsl_enabled: false,
+                auto_open_browser: true,
             },
             ..ShellConfig::default()
         };
