@@ -63,6 +63,8 @@ test('apply 注册精确路由并接受注入的 nonce', () => {
   const route = webServer.routes[0];
   assert.equal(route.kind, 'exact');
   assert.equal(route.path, ROUTE_PATH);
+  // DSH 0.3 默认 required，会让壳的未登录探测拿到 401。
+  assert.equal(route.auth, 'anonymous');
 });
 
 test('带正确 nonce 时取回带 token 的登录链接', () => {

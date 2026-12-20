@@ -111,6 +111,10 @@ export function apply(ctx, config) {
     const route = {
       kind: 'exact',
       path: ROUTE_PATH,
+      // DSH 0.3 起路由默认按「需登录」鉴权（WebRoute.auth 缺省 required），
+      // 壳的探测请求本身还没登录态，会被拦成 401；这里显式匿名，
+      // 接口自身用 nonce 鉴权。老版本不认识 auth 字段会直接忽略。
+      auth: 'anonymous',
       handler: createHandler(() => webServer, () => connection, nonce),
     };
     if (typeof webCtx.effect === 'function') {
