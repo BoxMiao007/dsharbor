@@ -35,3 +35,6 @@ src-tauri/resources/*.tgz
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/tauri-v2/
+
+# 临时调试产物、日志、草稿（agent 会话产物，不入库）
+/.agent-output/
