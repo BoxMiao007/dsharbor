@@ -56,6 +56,7 @@ v1 只做 Windows;开发与运行都在 Windows 本机(原 WSL2 + cargo-xwin 交
 - **前端测试要带 `--test-concurrency=2` 跑**(如 `node --test --test-concurrency=2 test/frontend/*.test.mjs`):默认全并行会让每个动效时序断言成片假失败(已两轮实证:全并行挂 8~9 个 motion-*/notice-hint/log-unread 用例,低并发全绿)——十几套 Edge + 预览台同时抢 CPU,动画帧时序全被拖慢;失败样例是「应已淡出,实测 opacity=1」「期望 162px 实测 165.5px」这类差一点点的断言,先怀疑并发而不是代码。
 - **mock 假命令的延时按「每条命令」计**(如「全部更新」一条命令 600ms,不是每个插件各 600ms):写等待与超时断言前,先看 mock 状态里注入的延时字段。
 - **本机 `pnpm run tauri dev` 若报 WebView2 `0x800700AA`/`0x8000FFFF`**:同一份 exe 复制到仓库外能起来、留在 `target/debug` 就失败,是本机路径/安全策略问题,不是代码或 `EBWebView` 数据目录坏了。别去改 WebView2 运行时、别挪数据目录;用 `CARGO_TARGET_DIR=D:\dev\tmp\dsharbor-cargo-target` 把 exe 放到仓库外再跑即可(2026-12-20 实测)。
+- **本机 `cargo test -p dsharbor-core` 可能因沙箱写不了系统临时目录而挂一个用例**:`launch::tests::check_binary_path_reports_missing_dir_and_file` 会在 `std::env::temp_dir()` 下建目录;沙箱只允许写仓库内时先设 `$env:TEMP/$env:TMP` 到仓库内目录(如 `.agent-output/tmp-test`)再跑,全套可通过。这不是测试代码坏。
 
 ## 界面设计规范(所有界面样式调整默认遵循)
 
